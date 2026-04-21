@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { StateManager, analyzeStyle, PipelineRunner } from "@actalk/inkos-core";
+import { StateManager, analyzeStyle, analyzeStyleDrift, PipelineRunner } from "@actalk/inkos-core";
 import { loadConfig, buildPipelineConfig, findProjectRoot, resolveBookId, log, logError } from "../utils.js";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -93,6 +93,94 @@ styleCommand
         log(JSON.stringify({ error: String(e) }));
       } else {
         logError(`Import failed: ${e}`);
+      }
+      process.exit(1);
+    }
+  });
+
+styleCommand
+  .command("drift")
+  .description("Detect statistical voice drift across chapters (no LLM cost)")
+  .argument("[book-id]", "Book ID (auto-detected if only one book)")
+  .option("--window <n>", "Number of recent chapters to compare against", "10")
+  .option("--json", "Output JSON")
+  .action(async (bookIdArg: string | undefined, opts) => {
+    try {
+      const root = findProjectRoot();
+      const bookId = await resolveBookId(bookIdArg, root);
+      const state = new StateManager(root);
+      const bookDir = state.bookDir(bookId);
+      const book = await state.loadBookConfig(bookId);
+      const chapters = await state.loadChapterIndex(bookId);
+
+      if (chapters.length === 0) {
+        logError("No chapters found.");
+        process.exit(1);
+      }
+
+      const lastChapter = chapters
+        .filter((ch) => ch.status !== "pending")
+        .sort((a, b) => a.number - b.number)
+        .at(-1);
+
+      if (!lastChapter) {
+        logError("No written chapters found.");
+        process.exit(1);
+      }
+
+      const paddedNum = String(lastChapter.number).padStart(4, "0");
+      const chaptersDir = join(bookDir, "chapters");
+      const { readdir } = await import("node:fs/promises");
+      const files = await readdir(chaptersDir);
+      const chapterFile = files.find((f) => f.startsWith(paddedNum) && f.endsWith(".md"));
+      if (!chapterFile) {
+        logError(`Chapter file not found for chapter ${lastChapter.number}.`);
+        process.exit(1);
+      }
+
+      const chapterContent = await readFile(join(chaptersDir, chapterFile), "utf-8");
+      const language = book.lang === "en" ? "en" : "zh";
+
+      const result = await analyzeStyleDrift({
+        bookDir,
+        chapterNumber: lastChapter.number,
+        chapterContent,
+        language,
+        windowSize: Number.parseInt(opts.window, 10) || 10,
+      });
+
+      if (opts.json) {
+        log(JSON.stringify(result, null, 2));
+      } else {
+        log(`Style Drift Report — Chapter ${lastChapter.number} (book: ${bookId})`);
+        log("");
+
+        if (result.driftScores.length === 0) {
+          log("  Not enough chapters for drift analysis (minimum 3 required).");
+        } else {
+          log("  Dimension Scores:");
+          for (const score of result.driftScores) {
+            const flag = Math.abs(score.zScore) >= 2.0 ? " ⚠" : "";
+            log(`    ${score.dimension}: z=${score.zScore} (current: ${score.current}, window: ${score.windowMean}±${score.windowStdDev})${flag}`);
+          }
+        }
+
+        log("");
+        if (result.issues.length === 0) {
+          log("  No drift issues detected.");
+        } else {
+          log(`  Issues (${result.issues.length}):`);
+          for (const issue of result.issues) {
+            log(`    [${issue.severity}] ${issue.category}: ${issue.description}`);
+            log(`      → ${issue.suggestion}`);
+          }
+        }
+      }
+    } catch (e) {
+      if (opts.json) {
+        log(JSON.stringify({ error: String(e) }));
+      } else {
+        logError(`Drift analysis failed: ${e}`);
       }
       process.exit(1);
     }
