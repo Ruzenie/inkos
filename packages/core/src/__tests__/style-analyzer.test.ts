@@ -58,4 +58,23 @@ describe("analyzeStyle", () => {
     const hasHeKan = profile.topPatterns.some((p) => p.includes("他看"));
     expect(hasHeKan).toBe(true);
   });
+
+  it("splits sentences on English punctuation", () => {
+    const enText = "The rain stopped. He walked down the street. Birds sang overhead.";
+    const profile = analyzeStyle(enText);
+    // 3 sentences, avg length should reflect short English sentences
+    expect(profile.avgSentenceLength).toBeGreaterThan(0);
+    expect(profile.avgSentenceLength).toBeLessThan(30);
+  });
+
+  it("handles mixed Chinese-English text", () => {
+    const mixedText = [
+      '"Stop!" 他大喝一声。对方顿时僵住了。',
+      "",
+      'He muttered "impossible." 然后转身离开了。风吹过空旷的街道。',
+    ].join("\n");
+    const profile = analyzeStyle(mixedText);
+    expect(profile.avgSentenceLength).toBeGreaterThan(0);
+    expect(profile.vocabularyDiversity).toBeGreaterThan(0);
+  });
 });

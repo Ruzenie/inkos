@@ -21,7 +21,7 @@ const RHETORICAL_PATTERNS: ReadonlyArray<{ readonly name: string; readonly regex
  */
 export function analyzeStyle(text: string, sourceName?: string): StyleProfile {
   const sentences = text
-    .split(/[。！？\n]/)
+    .split(/[。！？.!?\n]/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
