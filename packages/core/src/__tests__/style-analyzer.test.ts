@@ -92,4 +92,11 @@ describe("analyzeStyle", () => {
     // With punctuation stripped, diversity should be high for short unique text
     expect(profile.vocabularyDiversity).toBeGreaterThan(0.5);
   });
+
+  it("does not count trailing quotes as separate sentences", () => {
+    const dialogue = '他说："你不要过来。"她答道："为什么。"然后沉默了。';
+    const profile = analyzeStyle(dialogue);
+    // Trailing " after 。 should not become a 1-char "sentence"
+    expect(profile.avgSentenceLength).toBeGreaterThan(2);
+  });
 });

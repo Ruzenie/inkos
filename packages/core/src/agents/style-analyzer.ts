@@ -15,6 +15,8 @@ const RHETORICAL_PATTERNS: ReadonlyArray<{ readonly name: string; readonly regex
   { name: "短句节奏", regex: /[。！？][^。！？]{1,8}[。！？]/g },
 ];
 
+const PUNCTUATION_ONLY = /^[\s，、；：""''「」『』〈〉〔〕【】《》（）()\[\]{}.!?,;:'"——…—\-–~·@#$%^&*+=|\\/<>\d]*$/;
+
 /**
  * Analyze a reference text and extract its style profile.
  * The returned profile can be serialized to style_profile.json.
@@ -23,7 +25,7 @@ export function analyzeStyle(text: string, sourceName?: string): StyleProfile {
   const sentences = text
     .split(/[。！？.!?\n]+|…{1,}/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+    .filter((s) => s.length > 0 && !PUNCTUATION_ONLY.test(s));
 
   const paragraphs = text
     .split(/\n\s*\n/)
