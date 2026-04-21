@@ -138,7 +138,7 @@ export async function analyzeStyleDrift(
   // Auto-bootstrap: if no style_profile.json exists and we have enough
   // chapters, generate one from the early chapters as an anchor point.
   if (previousBodies.length >= BOOTSTRAP_CHAPTER_THRESHOLD) {
-    await bootstrapStyleProfile(input.bookDir, previousBodies);
+    await bootstrapStyleProfile(input.bookDir);
   }
 
   // Reference profile comparison
@@ -154,7 +154,6 @@ export async function analyzeStyleDrift(
 
 async function bootstrapStyleProfile(
   bookDir: string,
-  chapterBodies: ReadonlyArray<string>,
 ): Promise<void> {
   const profilePath = join(bookDir, "story", "style_profile.json");
 
@@ -165,15 +164,15 @@ async function bootstrapStyleProfile(
     // No existing profile — proceed with bootstrap.
   }
 
-  // Use the earliest chapters available, not the sliding window tail.
-  const earlyBodies = await loadPreviousChapterBodies(
+  // Load ALL chapters and take the earliest ones, regardless of numbering gaps.
+  const allBodies = await loadPreviousChapterBodies(
     bookDir,
-    BOOTSTRAP_CHAPTER_THRESHOLD + 1,
-    BOOTSTRAP_CHAPTER_THRESHOLD,
+    Number.MAX_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER,
   );
-  if (earlyBodies.length < BOOTSTRAP_CHAPTER_THRESHOLD) return;
+  if (allBodies.length < BOOTSTRAP_CHAPTER_THRESHOLD) return;
 
-  const combined = earlyBodies.join("\n\n");
+  const combined = allBodies.slice(0, BOOTSTRAP_CHAPTER_THRESHOLD).join("\n\n");
   const profile = analyzeStyle(combined, BOOTSTRAP_SOURCE_NAME);
   await writeFile(profilePath, JSON.stringify(profile, null, 2), "utf-8");
 }

@@ -300,4 +300,33 @@ describe("analyzeStyleDrift", () => {
       await rm(join(bookDir, ".."), { recursive: true, force: true });
     }
   });
+
+  it("bootstraps correctly when chapter numbers have gaps", async () => {
+    const bookDir = await createBookDir("inkos-drift-gap-");
+
+    // Write chapters 1, 3, 5 (gap: no chapter 2 or 4)
+    await Promise.all([
+      writeChapter(bookDir, 1, "章1", CONSISTENT_STYLE[0]!),
+      writeChapter(bookDir, 3, "章3", CONSISTENT_STYLE[1]!),
+      writeChapter(bookDir, 5, "章5", CONSISTENT_STYLE[2]!),
+    ]);
+
+    const profilePath = join(bookDir, "story", "style_profile.json");
+
+    try {
+      await analyzeStyleDrift({
+        bookDir,
+        chapterNumber: 6,
+        chapterContent: CONSISTENT_STYLE[3]!,
+        language: "zh",
+      });
+
+      // Should still bootstrap from the 3 available chapters
+      const raw = await readFile(profilePath, "utf-8");
+      const profile = JSON.parse(raw);
+      expect(profile.sourceName).toBe("auto-bootstrap");
+    } finally {
+      await rm(join(bookDir, ".."), { recursive: true, force: true });
+    }
+  });
 });
