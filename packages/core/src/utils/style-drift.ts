@@ -6,7 +6,7 @@
  * detect when the AI's writing voice drifts from the established norm.
  */
 
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { analyzeStyle } from "../agents/style-analyzer.js";
 import type { StyleProfile } from "../models/style-profile.js";
@@ -37,6 +37,8 @@ export interface DriftScore {
 const DEFAULT_WINDOW_SIZE = 10;
 const MIN_WINDOW_CHAPTERS = 3;
 const Z_SCORE_WARNING_THRESHOLD = 2.0;
+const BOOTSTRAP_CHAPTER_THRESHOLD = 3;
+const BOOTSTRAP_SOURCE_NAME = "auto-bootstrap";
 
 interface NumericDimension {
   readonly key: string;
@@ -133,6 +135,12 @@ export async function analyzeStyleDrift(
     }
   }
 
+  // Auto-bootstrap: if no style_profile.json exists and we have enough
+  // chapters, generate one from the early chapters as an anchor point.
+  if (previousBodies.length >= BOOTSTRAP_CHAPTER_THRESHOLD) {
+    await bootstrapStyleProfile(input.bookDir, previousBodies);
+  }
+
   // Reference profile comparison
   const referenceIssues = await compareAgainstReference(
     input.bookDir,
@@ -142,6 +150,26 @@ export async function analyzeStyleDrift(
   issues.push(...referenceIssues);
 
   return { issues, currentProfile, driftScores };
+}
+
+async function bootstrapStyleProfile(
+  bookDir: string,
+  chapterBodies: ReadonlyArray<string>,
+): Promise<void> {
+  const profilePath = join(bookDir, "story", "style_profile.json");
+
+  try {
+    await readFile(profilePath, "utf-8");
+    return;
+  } catch {
+    // No existing profile — proceed with bootstrap.
+  }
+
+  const combined = chapterBodies
+    .slice(0, BOOTSTRAP_CHAPTER_THRESHOLD)
+    .join("\n\n");
+  const profile = analyzeStyle(combined, BOOTSTRAP_SOURCE_NAME);
+  await writeFile(profilePath, JSON.stringify(profile, null, 2), "utf-8");
 }
 
 async function compareAgainstReference(

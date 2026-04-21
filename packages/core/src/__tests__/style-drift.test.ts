@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { analyzeStyleDrift } from "../utils/style-drift.js";
@@ -223,6 +223,79 @@ describe("analyzeStyleDrift", () => {
       });
 
       expect(result.driftScores.length).toBeGreaterThan(0);
+    } finally {
+      await rm(join(bookDir, ".."), { recursive: true, force: true });
+    }
+  });
+
+  it("auto-bootstraps style_profile.json from early chapters", async () => {
+    const bookDir = await createBookDir("inkos-drift-bootstrap-");
+
+    await Promise.all(
+      CONSISTENT_STYLE.map((body, i) =>
+        writeChapter(bookDir, i + 1, `章${i + 1}`, body),
+      ),
+    );
+
+    const profilePath = join(bookDir, "story", "style_profile.json");
+
+    try {
+      // Verify no profile exists yet
+      await expect(readFile(profilePath, "utf-8")).rejects.toThrow();
+
+      await analyzeStyleDrift({
+        bookDir,
+        chapterNumber: 5,
+        chapterContent: CONSISTENT_STYLE[0]!,
+        language: "zh",
+      });
+
+      // Profile should now exist
+      const raw = await readFile(profilePath, "utf-8");
+      const profile = JSON.parse(raw);
+      expect(profile.sourceName).toBe("auto-bootstrap");
+      expect(profile.avgSentenceLength).toBeGreaterThan(0);
+      expect(profile.vocabularyDiversity).toBeGreaterThan(0);
+    } finally {
+      await rm(join(bookDir, ".."), { recursive: true, force: true });
+    }
+  });
+
+  it("does not overwrite user-imported style_profile.json", async () => {
+    const bookDir = await createBookDir("inkos-drift-no-overwrite-");
+
+    await Promise.all(
+      CONSISTENT_STYLE.map((body, i) =>
+        writeChapter(bookDir, i + 1, `章${i + 1}`, body),
+      ),
+    );
+
+    const profilePath = join(bookDir, "story", "style_profile.json");
+    const userProfile = {
+      avgSentenceLength: 99,
+      sentenceLengthStdDev: 99,
+      avgParagraphLength: 99,
+      paragraphLengthRange: { min: 99, max: 99 },
+      vocabularyDiversity: 0.99,
+      topPatterns: [],
+      rhetoricalFeatures: [],
+      sourceName: "user-imported",
+    };
+    await writeFile(profilePath, JSON.stringify(userProfile), "utf-8");
+
+    try {
+      await analyzeStyleDrift({
+        bookDir,
+        chapterNumber: 5,
+        chapterContent: CONSISTENT_STYLE[0]!,
+        language: "zh",
+      });
+
+      // Profile should remain unchanged
+      const raw = await readFile(profilePath, "utf-8");
+      const profile = JSON.parse(raw);
+      expect(profile.sourceName).toBe("user-imported");
+      expect(profile.avgSentenceLength).toBe(99);
     } finally {
       await rm(join(bookDir, ".."), { recursive: true, force: true });
     }
