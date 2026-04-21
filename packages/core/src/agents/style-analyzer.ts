@@ -21,7 +21,7 @@ const RHETORICAL_PATTERNS: ReadonlyArray<{ readonly name: string; readonly regex
  */
 export function analyzeStyle(text: string, sourceName?: string): StyleProfile {
   const sentences = text
-    .split(/[。！？.!?\n]/)
+    .split(/[。！？.!?\n]+|…{1,}/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
@@ -52,7 +52,7 @@ export function analyzeStyle(text: string, sourceName?: string): StyleProfile {
 
   // Vocabulary diversity (TTR — Type-Token Ratio)
   // Use character-level for Chinese (each char is roughly a "token")
-  const chars = text.replace(/[\s\n\r，。！？、：；""''（）【】《》\d]/g, "");
+  const chars = text.replace(/[\s\n\r，。！？、：；""''（）【】《》「」『』〈〉〔〕\[\](){}——…—\-–~·.!?,;:'"@#$%^&*+=|\\/<>\d]/g, "");
   const uniqueChars = new Set(chars);
   const vocabularyDiversity = chars.length > 0 ? uniqueChars.size / chars.length : 0;
 

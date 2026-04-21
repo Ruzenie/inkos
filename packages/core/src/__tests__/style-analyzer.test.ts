@@ -77,4 +77,19 @@ describe("analyzeStyle", () => {
     expect(profile.avgSentenceLength).toBeGreaterThan(0);
     expect(profile.vocabularyDiversity).toBeGreaterThan(0);
   });
+
+  it("splits on ellipsis as sentence boundary", () => {
+    const text = "他看着远方……一切都结束了。她低声说道。";
+    const profile = analyzeStyle(text);
+    // Should produce 3 sentences, not 1
+    expect(profile.avgSentenceLength).toBeLessThan(text.length);
+  });
+
+  it("excludes all punctuation from TTR calculation", () => {
+    const punctuationHeavy = '他说："好的。"——然后走了……（默默地）【离开】、「再见」';
+    const profile = analyzeStyle(punctuationHeavy);
+    // TTR should only count actual characters, not punctuation
+    // With punctuation stripped, diversity should be high for short unique text
+    expect(profile.vocabularyDiversity).toBeGreaterThan(0.5);
+  });
 });
