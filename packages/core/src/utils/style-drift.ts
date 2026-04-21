@@ -165,9 +165,15 @@ async function bootstrapStyleProfile(
     // No existing profile — proceed with bootstrap.
   }
 
-  const combined = chapterBodies
-    .slice(0, BOOTSTRAP_CHAPTER_THRESHOLD)
-    .join("\n\n");
+  // Use the earliest chapters available, not the sliding window tail.
+  const earlyBodies = await loadPreviousChapterBodies(
+    bookDir,
+    BOOTSTRAP_CHAPTER_THRESHOLD + 1,
+    BOOTSTRAP_CHAPTER_THRESHOLD,
+  );
+  if (earlyBodies.length < BOOTSTRAP_CHAPTER_THRESHOLD) return;
+
+  const combined = earlyBodies.join("\n\n");
   const profile = analyzeStyle(combined, BOOTSTRAP_SOURCE_NAME);
   await writeFile(profilePath, JSON.stringify(profile, null, 2), "utf-8");
 }
